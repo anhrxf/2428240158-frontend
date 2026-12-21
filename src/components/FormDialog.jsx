@@ -1,6 +1,7 @@
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react'
 import SelectField from './SelectField'
 import ErrorBox from './ErrorBox'
+import { IconClose } from './Icons'
 
 const readPath = (object, path) => path.split('.').reduce((value, part) => value?.[part], object) ?? ''
 const writePath = (object, path, value) => {
@@ -65,8 +66,18 @@ const FormDialog = forwardRef(function FormDialog({ title, fields, onSubmit }, r
     <dialog className="form-dialog" ref={dialogRef} onClose={() => { setBusy(false) }}>
       <form className="dialog-form" onSubmit={submit} noValidate>
         <div className="dialog-heading">
-          <div><p className="eyebrow">FORMULIR</p><h2>{title}</h2></div>
-          <button className="icon-button" type="button" aria-label="Tutup" onClick={() => dialogRef.current?.close()}>×</button>
+          <div>
+            <p className="eyebrow" style={{ marginBottom: 6 }}>FORMULIR</p>
+            <h2>{title}</h2>
+          </div>
+          <button
+            className="icon-button"
+            type="button"
+            aria-label="Tutup"
+            onClick={() => dialogRef.current?.close()}
+          >
+            <IconClose size={16} />
+          </button>
         </div>
         <ErrorBox error={serverError} />
         <div className="form-grid">
@@ -87,7 +98,9 @@ const FormDialog = forwardRef(function FormDialog({ title, fields, onSubmit }, r
                   />
                 ) : field.options ? (
                   <select id={field.name} value={value} onChange={(event) => change(field, event.target.value)}>
-                    {field.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                    {field.options.map((option) => (
+                      <option key={option.value} value={option.value}>{option.label}</option>
+                    ))}
                   </select>
                 ) : (
                   <input
@@ -106,8 +119,17 @@ const FormDialog = forwardRef(function FormDialog({ title, fields, onSubmit }, r
           })}
         </div>
         <div className="dialog-actions">
-          <button className="button button-quiet" type="button" disabled={busy} onClick={() => dialogRef.current?.close()}>Batal</button>
-          <button className="button button-primary" type="submit" disabled={busy}>{busy ? 'Menyimpan...' : 'Simpan data'}</button>
+          <button
+            className="button button-quiet"
+            type="button"
+            disabled={busy}
+            onClick={() => dialogRef.current?.close()}
+          >
+            Batal
+          </button>
+          <button className="button button-primary" type="submit" disabled={busy}>
+            {busy ? 'Menyimpan...' : 'Simpan data'}
+          </button>
         </div>
       </form>
     </dialog>

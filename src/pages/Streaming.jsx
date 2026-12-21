@@ -2,11 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { api, qs } from '../api'
 import { punyaRole } from '../auth'
+import { useCatalog } from '../catalog'
+import { useWatchlist } from '../watchlist'
 import { useApi } from '../useApi'
 import ErrorBox from '../components/ErrorBox'
 import FormDialog from '../components/FormDialog'
 import Pagination from '../components/Pagination'
 import SelectField from '../components/SelectField'
+import { IconBookmark, IconPlus, IconSearch } from '../components/Icons'
 
 const formFields = [
   { name: 'judul', label: 'Judul serial', required: true, validate: (value) => !String(value).trim() ? 'Judul wajib diisi.' : null },
@@ -39,7 +42,11 @@ const keBody = (values) => ({
 
 export default function Streaming() {
   const [params, setParams] = useSearchParams()
+  const { refreshCatalog } = useCatalog()
+  const watchlist = useWatchlist()
+
   const negaraUrl = params.get('negara') || ''
+  const savedOnly = params.get('saved') === '1'
   const [negaraDraftState, setNegaraDraftState] = useState({ query: negaraUrl, value: negaraUrl })
   const negaraDraft = negaraDraftState.query === negaraUrl ? negaraDraftState.value : negaraUrl
   const dialogRef = useRef(null)
@@ -54,11 +61,25 @@ export default function Streaming() {
     page: params.get('page') || '1',
     limit: params.get('limit') || '10',
   }), [params])
+
   const requestPath = `/tv-series${qs(filters)}`
-  const { data: result, loading, error, reload } = useApi(requestPath)
-  const items = result?.data || []
-  const page = Number(result?.page ?? filters.page)
-  const totalPages = Number(result?.totalPages ?? 0)
+  const { data: result, loading, error, reload } = useApi(savedOnly ? null : requestPath)
+
+  // When filtering by Daftar Pribadi (?saved=1), render live-synchronized watchlist items
+  const savedFilteredItems = useMemo(() => {
+    if (!savedOnly) return []
+    return watchlist.items.filter((item) => {
+      if (filters.status && item.status !== filters.status) return false
+      if (filters.studio && String(item.studioKode || '').toUpperCase() !== filters.studio.toUpperCase()) return false
+      if (filters.negara && !String(item.negara || '').toLowerCase().includes(filters.negara.toLowerCase())) return false
+      return true
+    })
+  }, [savedOnly, watchlist.items, filters])
+
+  const items = savedOnly ? savedFilteredItems : (result?.data || [])
+  const totalCount = savedOnly ? savedFilteredItems.length : (result?.total ?? 0)
+  const page = savedOnly ? 1 : Number(result?.page ?? filters.page)
+  const totalPages = savedOnly ? (savedFilteredItems.length > 0 ? 1 : 0) : Number(result?.totalPages ?? 0)
 
   const updateParam = useCallback((key, value) => {
     setParams((current) => {
@@ -76,8 +97,10 @@ export default function Streaming() {
   }
 
   useEffect(() => {
-    if (result && page > Math.max(totalPages, 1)) updateParam('page', Math.max(totalPages, 1))
-  }, [result, page, totalPages, updateParam])
+    if (!savedOnly && result && page > Math.max(totalPages, 1)) {
+      updateParam('page', Math.max(totalPages, 1))
+    }
+  }, [savedOnly, result, page, totalPages, updateParam])
 
   const save = async (values) => {
     const body = keBody(values)
@@ -86,13 +109,16 @@ export default function Streaming() {
       data: body,
     })
     reload()
+    refreshCatalog()
   }
 
   const remove = async (item) => {
     if (!window.confirm(`Hapus serial “${item.judul}”?`)) return
     try {
       await api(`/tv-series/${item._id}`, { method: 'DELETE' })
+      if (watchlist.has(item)) watchlist.remove(item)
       reload()
+      refreshCatalog()
     } catch (reason) {
       window.alert(reason.message)
     }
@@ -101,58 +127,228 @@ export default function Streaming() {
   return (
     <section className="page">
       <div className="page-heading">
-        <div><p className="eyebrow">JELAJAHI KATALOG</p><h1>Serial Streaming</h1><p className="page-description">Temukan dan kelola serial dari berbagai studio.</p></div>
-        {canWrite && <button className="button button-primary" type="button" onClick={() => dialogRef.current?.open(keForm())}>+ Tambah Serial</button>}
+        <div>
+          <p className="eyebrow">{savedOnly ? 'DAFTAR PRIBADI' : 'JELAJAHI KATALOG'}</p>
+          <h1>
+            {savedOnly ? (
+              <>
+                Daftar <span className="serif-italic">Pribadi.</span>
+              </>
+            ) : (
+              <>
+                Serial <span className="serif-italic">Streaming.</span>
+              </>
+            )}
+          </h1>
+          <p className="page-description">
+            {savedOnly
+              ? 'Koleksi serial pilihan yang Anda simpan dari Beranda maupun Katalog.'
+              : 'Temukan, simpan, dan kelola serial pilihan dari berbagai studio Nusantara.'}
+          </p>
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+          <button
+            className={`button ${savedOnly ? 'button-saved' : 'button-quiet'}`}
+            type="button"
+            aria-pressed={savedOnly}
+            onClick={() => updateParam('saved', savedOnly ? '' : '1')}
+          >
+            <IconBookmark size={15} filled={savedOnly || watchlist.count > 0} />
+            Daftar Pribadi ({watchlist.count})
+          </button>
+          {canWrite && (
+            <button
+              className="button button-primary"
+              type="button"
+              onClick={() => dialogRef.current?.open(keForm())}
+            >
+              <IconPlus size={15} />
+              Tambah Serial
+            </button>
+          )}
+        </div>
       </div>
 
       <section className="panel filters-panel" aria-label="Filter serial">
-        <div className="filter-title"><div><h2>Filter katalog</h2><p className="muted">Atur hasil sesuai yang ingin Anda lihat.</p></div><span className="filter-icon">⌕</span></div>
+        <div className="filter-title">
+          <div>
+            <h2>Filter katalog</h2>
+            <p className="muted">Atur hasil sesuai status, studio, atau tahun rilis.</p>
+          </div>
+          <span className="filter-icon" aria-hidden="true">
+            <IconSearch size={17} />
+          </span>
+        </div>
         <div className="filters-toolbar">
-          <label className="field" htmlFor="filter-status"><span>Status</span>
+          <label className="field" htmlFor="filter-status">
+            <span>Status</span>
             <select id="filter-status" value={filters.status} onChange={(event) => updateParam('status', event.target.value)}>
-              <option value="">Semua status</option><option value="Tayang">Tayang</option><option value="Tamat">Tamat</option>
+              <option value="">Semua status</option>
+              <option value="Tayang">Tayang</option>
+              <option value="Tamat">Tamat</option>
             </select>
           </label>
-          <label className="field" htmlFor="filter-studio"><span>Studio</span>
-            <SelectField name="filter-studio" optionsFrom="/studios" value={filters.studio} onChange={(event) => updateParam('studio', event.target.value)} placeholder="Semua studio" valueKey="kode" labelKey="nama" />
+          <label className="field" htmlFor="filter-studio">
+            <span>Studio</span>
+            <SelectField
+              name="filter-studio"
+              optionsFrom="/studios"
+              value={filters.studio}
+              onChange={(event) => updateParam('studio', event.target.value)}
+              placeholder="Semua studio"
+              valueKey="kode"
+              labelKey="nama"
+            />
           </label>
-          <label className="field" htmlFor="filter-negara"><span>Negara studio</span>
-            <input id="filter-negara" value={negaraDraft} placeholder="Mis. Jepang" onChange={(event) => setNegaraDraftState({ query: negaraUrl, value: event.target.value })} onBlur={applyNegara} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); applyNegara() } }} />
+          <label className="field" htmlFor="filter-negara">
+            <span>Negara studio</span>
+            <input
+              id="filter-negara"
+              value={negaraDraft}
+              placeholder="Mis. Indonesia"
+              onChange={(event) => setNegaraDraftState({ query: negaraUrl, value: event.target.value })}
+              onBlur={applyNegara}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  applyNegara()
+                }
+              }}
+            />
           </label>
-          <label className="field" htmlFor="filter-sort"><span>Urutkan</span>
-            <select id="filter-sort" value={filters.sort} onChange={(event) => updateParam('sort', event.target.value)}>
-              <option value="-createdAt">Terbaru</option><option value="judul">Judul A–Z</option><option value="-judul">Judul Z–A</option>
-              <option value="tahunRilis">Tahun terlama</option><option value="-tahunRilis">Tahun terbaru</option><option value="jumlahEpisode">Jumlah episode</option>
-            </select>
-          </label>
-          <label className="field" htmlFor="filter-limit"><span>Baris per halaman</span>
-            <select id="filter-limit" value={filters.limit} onChange={(event) => updateParam('limit', event.target.value)}>
-              <option value="5">5</option><option value="10">10</option><option value="20">20</option>
-            </select>
-          </label>
+          {!savedOnly && (
+            <>
+              <label className="field" htmlFor="filter-sort">
+                <span>Urutkan</span>
+                <select id="filter-sort" value={filters.sort} onChange={(event) => updateParam('sort', event.target.value)}>
+                  <option value="-createdAt">Terbaru</option>
+                  <option value="judul">Judul A–Z</option>
+                  <option value="-judul">Judul Z–A</option>
+                  <option value="tahunRilis">Tahun terlama</option>
+                  <option value="-tahunRilis">Tahun terbaru</option>
+                  <option value="jumlahEpisode">Jumlah episode</option>
+                </select>
+              </label>
+              <label className="field" htmlFor="filter-limit">
+                <span>Baris per halaman</span>
+                <select id="filter-limit" value={filters.limit} onChange={(event) => updateParam('limit', event.target.value)}>
+                  <option value="5">5</option>
+                  <option value="10">10</option>
+                  <option value="20">20</option>
+                </select>
+              </label>
+            </>
+          )}
         </div>
       </section>
 
-      <ErrorBox error={error} />
+      {!savedOnly && <ErrorBox error={error} />}
+
       <section className="panel table-panel">
-        <div className="panel-heading"><div><h2>Daftar serial</h2><p className="muted">{result?.total ?? 0} judul dalam katalog</p></div><span className="result-count">{result?.total ?? 0} hasil</span></div>
-        {loading ? <p className="empty-state">Memuat serial...</p> : items.length === 0 ? <p className="empty-state">Belum ada serial yang cocok dengan filter ini.</p> : (
-          <div className="table-wrap"><table><thead><tr>          <th>Serial</th><th>Status</th><th>Studio</th><th>Negara</th><th className="numeric">Episode</th><th className="numeric">Tahun</th>{(canWrite || canDelete) && <th>Aksi</th>}</tr></thead>
-            <tbody>{items.map((item) => <tr key={item._id}>
-              <td><strong className="series-title">{item.judul}</strong></td>
-              <td><span className={`status-pill ${item.status === 'Tayang' ? 'status-live' : 'status-ended'}`}>{item.status}</span></td>
-              <td>{item.studioId?.nama || item.studio?.nama || '—'}</td>
-              <td>{item.studio?.negara ?? '—'}</td>
-              <td className="numeric">{item.jumlahEpisode ?? '—'}</td>
-              <td className="numeric">{item.tahunRilis ?? '—'}</td>
-              {(canWrite || canDelete) && <td className="table-actions">
-                {canWrite && <button className="button button-quiet button-small" type="button" onClick={() => dialogRef.current?.open(keForm(item))}>Ubah</button>}
-                {canDelete && <button className="button button-danger button-small" type="button" onClick={() => remove(item)}>Hapus</button>}
-              </td>}
-            </tr>)}</tbody>
-          </table></div>
+        <div className="panel-heading">
+          <div>
+            <h2>{savedOnly ? 'Serial tersimpan' : 'Daftar serial'}</h2>
+            <p className="muted">
+              {totalCount} judul {savedOnly ? 'di Daftar Pribadi Anda' : 'dalam katalog'}
+            </p>
+          </div>
+          <span className="result-count">{totalCount} hasil</span>
+        </div>
+        {!savedOnly && loading ? (
+          <p className="empty-state">Memuat serial...</p>
+        ) : items.length === 0 ? (
+          <p className="empty-state">
+            {savedOnly
+              ? 'Belum ada serial tersimpan yang cocok dengan filter ini. Klik ikon simpan pada Beranda atau Katalog.'
+              : 'Belum ada serial yang cocok dengan filter ini.'}
+          </p>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Serial</th>
+                  <th>Status</th>
+                  <th>Studio</th>
+                  <th>Negara</th>
+                  <th className="numeric">Episode</th>
+                  <th className="numeric">Tahun</th>
+                  <th>Daftar</th>
+                  {(canWrite || canDelete) && <th>Aksi</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((item) => {
+                  const rowKey = item._id || item.slug
+                  const isSaved = watchlist.has(item)
+                  const studioLabel = item.studioNama || item.studioId?.nama || item.studio?.nama || '—'
+                  const negaraLabel = item.negara || item.studio?.negara || '—'
+                  return (
+                    <tr key={rowKey}>
+                      <td>
+                        <strong className="series-title">{item.judul}</strong>
+                      </td>
+                      <td>
+                        <span className={`status-pill ${item.status === 'Tayang' ? 'status-live' : 'status-ended'}`}>
+                          {item.status}
+                        </span>
+                      </td>
+                      <td>{studioLabel}</td>
+                      <td>{negaraLabel}</td>
+                      <td className="numeric">{item.jumlahEpisode ?? '—'}</td>
+                      <td className="numeric">{item.tahunRilis ?? '—'}</td>
+                      <td>
+                        <button
+                          className={`bookmark-row-btn ${isSaved ? 'is-saved' : ''}`}
+                          type="button"
+                          onClick={() => watchlist.toggle(item)}
+                          aria-label={
+                            isSaved
+                              ? `Hapus ${item.judul} dari Daftar Pribadi`
+                              : `Simpan ${item.judul} ke Daftar Pribadi`
+                          }
+                          aria-pressed={isSaved}
+                          title={isSaved ? 'Tersimpan di Daftar Pribadi' : 'Simpan ke Daftar Pribadi'}
+                        >
+                          <IconBookmark size={14} filled={isSaved} />
+                          <span>{isSaved ? 'Tersimpan' : 'Simpan'}</span>
+                        </button>
+                      </td>
+                      {(canWrite || canDelete) && (
+                        <td className="table-actions">
+                          {canWrite && item._id && (
+                            <button
+                              className="button button-quiet button-small"
+                              type="button"
+                              onClick={() => dialogRef.current?.open(keForm(item))}
+                            >
+                              Ubah
+                            </button>
+                          )}
+                          {canDelete && item._id && (
+                            <button
+                              className="button button-danger button-small"
+                              type="button"
+                              onClick={() => remove(item)}
+                            >
+                              Hapus
+                            </button>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
-        <Pagination page={page} totalPages={totalPages} total={result?.total ?? 0} onChange={(nextPage) => updateParam('page', nextPage)} />
+        <Pagination
+          page={page}
+          totalPages={totalPages}
+          total={totalCount}
+          onChange={(nextPage) => updateParam('page', nextPage)}
+        />
       </section>
       {canWrite && <FormDialog ref={dialogRef} title="Data serial" fields={formFields} onSubmit={save} />}
     </section>
