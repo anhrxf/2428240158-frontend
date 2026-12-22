@@ -58,7 +58,7 @@ export default function AuthForm({ mode }) {
             Katalog<span className="brand-light">Streaming</span>
           </span>
         </Link>
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+        <div className="auth-topbar-right">
           <ThemeToggle />
           <div className="auth-identity">NPM · 2428240158</div>
         </div>

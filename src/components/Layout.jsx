@@ -31,6 +31,7 @@ export default function Layout() {
   }
 
   const handleLogout = () => {
+    setMenuPath(null)
     logout()
     navigate('/login', { replace: true })
   }
@@ -66,6 +67,32 @@ export default function Layout() {
             <NavLink to="/tv-series">Serial Streaming</NavLink>
             <NavLink to="/studios">Studio</NavLink>
             <NavLink to="/profil">Profil</NavLink>
+
+            <div className="mobile-menu-auth">
+              {user ? (
+                <>
+                  <div className="mobile-menu-user">
+                    <span className="mobile-menu-username">{user.username}</span>
+                    <span className={`role-badge role-${user.role}`}>{user.role}</span>
+                  </div>
+                  <button
+                    className="button button-quiet"
+                    type="button"
+                    onClick={handleLogout}
+                  >
+                    Keluar
+                  </button>
+                </>
+              ) : (
+                <div className="mobile-menu-buttons">
+                  <Link className="button button-quiet" to="/login">Masuk</Link>
+                  <Link className="button button-primary" to="/register">
+                    Daftar
+                    <IconArrowUpRight size={14} />
+                  </Link>
+                </div>
+              )}
+            </div>
           </nav>
 
           <div className="account">
@@ -81,27 +108,29 @@ export default function Layout() {
               </Link>
             )}
             <ThemeToggle />
-            {user ? (
-              <>
-                <span className="account-name">{user.username}</span>
-                <span className={`role-badge role-${user.role}`}>{user.role}</span>
-                <button
-                  className="button button-quiet button-small"
-                  type="button"
-                  onClick={handleLogout}
-                >
-                  Keluar
-                </button>
-              </>
-            ) : (
-              <>
-                <Link className="nav-ghost-link" to="/login">Masuk</Link>
-                <Link className="button button-primary button-nav" to="/register">
-                  Daftar
-                  <IconArrowUpRight size={14} />
-                </Link>
-              </>
-            )}
+            <div className="account-desktop">
+              {user ? (
+                <>
+                  <span className="account-name">{user.username}</span>
+                  <span className={`role-badge role-${user.role}`}>{user.role}</span>
+                  <button
+                    className="button button-quiet button-small"
+                    type="button"
+                    onClick={handleLogout}
+                  >
+                    Keluar
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Link className="nav-ghost-link" to="/login">Masuk</Link>
+                  <Link className="button button-primary button-nav" to="/register">
+                    Daftar
+                    <IconArrowUpRight size={14} />
+                  </Link>
+                </>
+              )}
+            </div>
 
             <button
               className="menu-toggle"
@@ -121,6 +150,14 @@ export default function Layout() {
           </div>
         </div>
       </header>
+
+      {menuOpen && (
+        <div
+          className="mobile-nav-backdrop"
+          aria-hidden="true"
+          onClick={() => setMenuPath(null)}
+        />
+      )}
 
       <main className={isLanding ? 'landing-main' : 'main-content'}>
         <Outlet />

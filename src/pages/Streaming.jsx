@@ -146,7 +146,7 @@ export default function Streaming() {
               : 'Temukan, simpan, dan kelola serial pilihan dari berbagai studio Nusantara.'}
           </p>
         </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+        <div className="page-heading-actions">
           <button
             className={`button ${savedOnly ? 'button-saved' : 'button-quiet'}`}
             type="button"
@@ -264,7 +264,7 @@ export default function Streaming() {
           </p>
         ) : (
           <div className="table-wrap">
-            <table>
+            <table className="responsive-table">
               <thead>
                 <tr>
                   <th>Serial</th>
@@ -285,19 +285,19 @@ export default function Streaming() {
                   const negaraLabel = item.negara || item.studio?.negara || '—'
                   return (
                     <tr key={rowKey}>
-                      <td>
+                      <td className="cell-primary" data-label="Serial">
                         <strong className="series-title">{item.judul}</strong>
                       </td>
-                      <td>
+                      <td data-label="Status">
                         <span className={`status-pill ${item.status === 'Tayang' ? 'status-live' : 'status-ended'}`}>
                           {item.status}
                         </span>
                       </td>
-                      <td>{studioLabel}</td>
-                      <td>{negaraLabel}</td>
-                      <td className="numeric">{item.jumlahEpisode ?? '—'}</td>
-                      <td className="numeric">{item.tahunRilis ?? '—'}</td>
-                      <td>
+                      <td data-label="Studio">{studioLabel}</td>
+                      <td data-label="Negara">{negaraLabel}</td>
+                      <td className="numeric" data-label="Episode">{item.jumlahEpisode ?? '—'}</td>
+                      <td className="numeric" data-label="Tahun">{item.tahunRilis ?? '—'}</td>
+                      <td data-label="Daftar">
                         <button
                           className={`bookmark-row-btn ${isSaved ? 'is-saved' : ''}`}
                           type="button"
@@ -315,7 +315,7 @@ export default function Streaming() {
                         </button>
                       </td>
                       {(canWrite || canDelete) && (
-                        <td className="table-actions">
+                        <td className="table-actions" data-label="Aksi">
                           {canWrite && item._id && (
                             <button
                               className="button button-quiet button-small"
